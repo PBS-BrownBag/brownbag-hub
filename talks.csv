@@ -1,0 +1,6 @@
+date,time,location,speaker,affiliation,title,abstract,topics,video,slides,photo,website
+2027-02-10,12:00-13:00,Room 101,Sample Speaker One,Example University,Sample talk: how people learn from feedback,"Replace this with the abstract. Commas are fine, as long as the text is in quotes.",Learning; Methods,,,,https://example.com
+2027-01-20,12:00-13:00,Room 101,Sample Speaker Two,Example Institute,Sample talk: a practical guide to open data,Replace this with the abstract.,Open science; Methods,,,,
+2026-11-18,12:00-13:00,Online,Sample Speaker Three,Example Lab,Sample talk: attention in everyday tasks,Replace this with the abstract.,Attention,https://example.com/video,https://example.com/slides,,
+2026-10-14,12:00-13:00,Room 101,Sample Speaker One,Example University,Sample talk: first results from a pilot study,Replace this with the abstract.,Learning,https://example.com/video,,,https://example.com
+2025-11-12,12:00-13:00,Room 101,Sample Speaker Four,Example College,Sample talk: memory outside the lab,Replace this with the abstract.,Memory; Attention,,https://example.com/slides,,
