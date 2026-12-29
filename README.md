@@ -1,1 +1,1 @@
-# brownbag-hub
+# Brown Bag Hub
