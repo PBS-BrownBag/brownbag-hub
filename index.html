@@ -42,13 +42,17 @@ h3{font-size:18px;line-height:1.35;margin:4px 0}
 :root[data-theme=dark]{--c0:#6fb0f5;--c1:#f59a58;--c2:#53c79c;--c3:#ea8bcf;--c4:#dcbb45;--c5:#b09cf7}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:16px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px}
+.legend i.sq{border-radius:3px}
+.tabs{display:flex;gap:8px;margin:14px 0}
+.tabs a{padding:7px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);text-decoration:none}
+.tabs a[aria-current]{background:var(--accent);color:var(--on);border-color:var(--accent)}
 .mapbox{padding:12px 19px}
 .mapbox svg{display:block;width:100%;height:auto}
 .mapbox line{stroke:var(--mute);stroke-opacity:.4;stroke-width:1.5}
 .mapbox line.on{stroke:var(--accent);stroke-opacity:1;stroke-width:3}
 .dot{cursor:pointer;outline-offset:0}
 .dot text{font-size:12.5px;text-anchor:middle;fill:var(--ink);stroke:var(--card);stroke-width:4px;paint-order:stroke}
-.dot.on circle{stroke:var(--ink);stroke-width:3}
+.dot.on circle,.dot.on .hub{stroke:var(--ink);stroke-width:3}
 .dot.on text{font-weight:700}
 footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0;color:var(--mute)}
 </style>
@@ -57,7 +61,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0;color:var
 <div id="notice" hidden></div>
 <header><div class="wrap">
   <a class="brand" href="#/" id="brand"></a>
-  <a href="#/">Talks</a><a href="#/speakers">Speakers</a><a href="#/topics">Topics</a><a href="#/map">Map</a>
+  <a href="#/">Talks</a><a href="#/speakers">Speakers</a><a href="#/topics">Topics</a><a href="#/map">Maps</a>
   <button id="theme" type="button">Dark mode</button>
 </div></header>
 <main class="wrap" id="app"></main>
@@ -179,9 +183,9 @@ function similarity() {
     return a.topics.length && b.topics.length ? .65 * shared / all + .35 * words : words;
   }));
 }
-function layout(S, W, H) {
-  const n = talks.length, main = count(talks.map(t => t.topics[0] || "Other")).map(x => x[0]);
-  const order = talks.map((t, i) => i).sort((a, b) => main.indexOf(talks[a].topics[0] || "Other") - main.indexOf(talks[b].topics[0] || "Other"));
+function layout(S, W, H, keys) {
+  const n = keys.length, main = count(keys).map(x => x[0]);
+  const order = keys.map((k, i) => i).sort((a, b) => main.indexOf(keys[a]) - main.indexOf(keys[b]));
   const P = []; order.forEach((i, k) => { const a = k / n * 2 * Math.PI; P[i] = {x: Math.cos(a), y: Math.sin(a)}; });
   for (let step = 0; step < 500; step++) {
     const heat = .06 * (1 - step / 500), F = P.map(p => ({x: -p.x * .25, y: -p.y * .25}));
@@ -202,16 +206,53 @@ function layout(S, W, H) {
   }
   return P;
 }
+const mapTabs = on => `<nav class="tabs" aria-label="Maps">${[["map", "Research map"], ["hobbies", "Hobby map"]].map(([p, n]) => `<a href="#/${p}"${p === on ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav>`;
+/* ---- Hobby map: speakers joined to the entries in the "hobbies" column ---- */
+function hobbyMap() {
+  const people = count(talks.map(t => t.speaker)).map(([name]) => {
+    const mine = talks.filter(t => t.speaker === name);
+    return {name, fact: mine.find(t => t.fun_fact)?.fun_fact || "", tags: [...new Set(mine.flatMap(t => (t.hobbies || "").split(";").map(x => x.trim()).filter(Boolean)))]};
+  }).filter(p => p.tags.length);
+  const head = `<h1>Hobby map</h1>${mapTabs("hobbies")}`;
+  if (people.length < 2) { app.innerHTML = head + `<p>Fill in the hobbies column for at least two speakers to see this map.</p>`; return; }
+  const hobbies = count(people.flatMap(p => p.tags)).map(x => x[0]), k = people.length;
+  const nodes = [...people.map(p => p.name), ...hobbies], links = people.flatMap((p, i) => p.tags.map(x => [i, k + hobbies.indexOf(x)]));
+  const S = nodes.map(() => nodes.map(() => 0)); links.forEach(([a, b]) => S[a][b] = S[b][a] = .8);
+  const W = Math.max(300, app.clientWidth - 40), H = Math.max(440, nodes.length * (W < 600 ? 34 : 18));
+  const P = layout(S, W, H, [...people.map(p => p.tags[0]), ...hobbies]), short = s => s.length > 17 ? s.slice(0, 16) + "…" : s;
+  app.innerHTML = head + `<p class="mute">Speakers are joined to their hobbies and interests. Select a speaker or a hobby for details.</p>
+    <div class="legend"><span><i style="background:var(--c0)"></i>Speaker</span><span><i class="sq" style="background:var(--c1)"></i>Hobby or interest</span></div>
+    <div class="card mapbox"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of speakers and hobbies">
+      ${links.map(([a, b]) => `<line data-a="${a}" data-b="${b}" x1="${P[a].x}" y1="${P[a].y}" x2="${P[b].x}" y2="${P[b].y}"/>`).join("")}
+      ${nodes.map((x, i) => `<g class="dot" data-i="${i}" tabindex="0" role="button" aria-label="${i < k ? "Speaker" : "Hobby"}: ${esc(x)}" transform="translate(${P[i].x} ${P[i].y})"><title>${esc(x)}</title><rect x="-55" y="-17" width="110" height="48" fill="transparent"/>${i < k ? `<circle r="11" fill="var(--c0)"/>` : `<rect class="hub" x="-12" y="-12" width="24" height="24" rx="5" fill="var(--c1)"/>`}<text y="27">${esc(short(x))}</text></g>`).join("")}
+    </svg></div><div id="pick" aria-live="polite"></div>`;
+  const who = p => `<a href="#/speaker/${enc(p.name)}">${esc(p.name)}</a>`;
+  const pick = i => {
+    app.querySelectorAll(".dot").forEach(g => g.classList.toggle("on", +g.dataset.i === i));
+    app.querySelectorAll("line").forEach(l => l.classList.toggle("on", +l.dataset.a === i || +l.dataset.b === i));
+    if (i < k) {
+      const p = people[i], same = people.filter(q => q !== p && q.tags.some(x => p.tags.includes(x)));
+      $("#pick").innerHTML = `<div class="card"><h3>${who(p)}</h3><p>${esc(p.fact)}</p>${same.length ? `<p>In common with: ${same.map(q => who(q) + ` <span class="mute">(${esc(q.tags.filter(x => p.tags.includes(x)).join(", "))})</span>`).join(", ")}</p>` : ""}</div>`;
+    } else {
+      const x = hobbies[i - k];
+      $("#pick").innerHTML = `<div class="card"><h3>${esc(x)}</h3>${people.filter(p => p.tags.includes(x)).map(p => `<p>${who(p)}${p.fact ? ": " + esc(p.fact) : ""}</p>`).join("")}</div>`;
+    }
+  };
+  app.querySelectorAll(".dot").forEach(g => {
+    g.onclick = () => pick(+g.dataset.i);
+    g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(+g.dataset.i); } };
+  });
+}
 function map() {
-  if (talks.length < 3) { app.innerHTML = `<h1>Research map</h1><p>Add at least three talks to see the map.</p>`; return; }
+  if (talks.length < 3) { app.innerHTML = `<h1>Research map</h1>${mapTabs("map")}<p>Add at least three talks to see the map.</p>`; return; }
   const W = Math.max(300, app.clientWidth - 40), H = Math.max(W < 600 ? 560 : 580, talks.length * (W < 600 ? 34 : 20));
-  const S = similarity(), P = layout(S, W, H);
+  const S = similarity(), P = layout(S, W, H, talks.map(t => t.topics[0] || "Other"));
   const near = i => S[i].map((s, j) => [s, j]).filter(x => x[0] > .1).sort((a, b) => b[0] - a[0]);
   const edges = new Set(); talks.forEach((t, i) => near(i).slice(0, 2).forEach(([, j]) => edges.add(Math.min(i, j) + "-" + Math.max(i, j))));
   const groups = count(talks.map(t => t.topics[0] || "Other")).map(x => x[0]);
   const color = t => { const k = groups.indexOf(t.topics[0] || "Other"); return k < 6 ? `var(--c${k})` : "var(--mute)"; };
   const short = s => s.length > 17 ? s.slice(0, 16) + "…" : s;
-  app.innerHTML = `<h1>Research map</h1>
+  app.innerHTML = `<h1>Research map</h1>${mapTabs("map")}
     <p class="mute">Each dot is a talk. Lines join the most similar talks, based on shared topics and wording. Select a dot for details.</p>
     <div class="legend">${groups.slice(0, 6).map((g, k) => `<span><i style="background:var(--c${k})"></i>${esc(g)}</span>`).join("")}${groups.length > 6 ? `<span><i style="background:var(--mute)"></i>Other topics</span>` : ""}</div>
     <div class="card mapbox"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of talks">
@@ -238,10 +279,11 @@ function route() {
   if (page === "speakers") speakers();
   else if (page === "speaker") speaker(arg);
   else if (page === "map") map();
+  else if (page === "hobbies") hobbyMap();
   else if (page === "topics") topics();
   else if (page === "topic") app.innerHTML = `<h1>${esc(arg)}</h1>${list(talks.filter(t => t.topics.includes(arg)))}`;
   else home();
-  const tab = {speakers:"#/speakers", speaker:"#/speakers", topics:"#/topics", topic:"#/topics", map:"#/map"}[page] || "#/";
+  const tab = {speakers:"#/speakers", speaker:"#/speakers", topics:"#/topics", topic:"#/topics", map:"#/map", hobbies:"#/map"}[page] || "#/";
   document.querySelectorAll("header a:not(.brand)").forEach(a => a.getAttribute("href") === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   scrollTo(0, 0);
 }
